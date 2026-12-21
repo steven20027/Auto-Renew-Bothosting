@@ -253,10 +253,46 @@ def click_turnstile(sb) -> bool:
         print(f"⚠️ click_captcha 出错: {e}")
     return False
 
+
+def ensure_turnstile_widget(sb):
+    """组件未渲染（无 iframe）时，手动用页面 sitekey 调 turnstile.render 补渲染。"""
+    script = """
+    var iframes = document.querySelectorAll('iframe[src*="challenges.cloudflare.com"]').length;
+    if (iframes > 0) return 'already:' + iframes;
+    if (!window.turnstile || typeof turnstile.render !== 'function') return 'no-turnstile-api';
+    var input = document.querySelector('input[name="cf-turnstile-response"]');
+    var host = input ? input.parentElement : document.body;
+    var key = null;
+    var el = document.querySelector('[data-sitekey]');
+    if (el) key = el.getAttribute('data-sitekey');
+    if (!key && window.__TURNSTILE_SITE_KEY__) key = window.__TURNSTILE_SITE_KEY__;
+    if (!key) {
+      var m = document.documentElement.innerHTML.match(/TURNSTILE_SITE_KEY\\"?:\\s*\\"?(0x[0-9A-Za-z_-]+)/);
+      if (m) key = m[1];
+    }
+    if (!key) return 'no-sitekey';
+    var div = document.createElement('div');
+    div.id = 'manual-turnstile';
+    host.appendChild(div);
+    try {
+      turnstile.render(div, {sitekey: key, callback: function(t){
+        var i = document.querySelector('input[name="cf-turnstile-response"]');
+        if (i) { i.value = t; i.dispatchEvent(new Event('input', {bubbles:true})); i.dispatchEvent(new Event('change', {bubbles:true})); }
+      }});
+      return 'rendered:' + key.slice(0,12);
+    } catch(e) { return 'render-error:' + e.message; }
+    """
+    result = js(sb, script, "")
+    print(f"🧩 Turnstile 组件检查: {result}")
+    if isinstance(result, str) and result.startswith("rendered"):
+        time.sleep(5)
+    return result
+
 def solve_turnstile(sb, timeout=90, tag="Turnstile", first_wait=8) -> bool:
     if turnstile_token(sb):
         return True
 
+    ensure_turnstile_widget(sb)
     deadline = time.time() + timeout
     next_click = time.time() + first_wait
     clicks = 0
