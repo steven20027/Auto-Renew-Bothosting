@@ -90,6 +90,11 @@ def diag_turnstile_dom(sb, errors=None):
             out.push(' - ' + ts[j].tagName + ' class=' + cls + ' w=' + Math.round(rr.width) + ' h=' + Math.round(rr.height));
         }
         out.push('window.turnstile=' + (typeof window.turnstile) + ' readyState=' + document.readyState);
+        out.push('ts_error=' + (window.__ts_error || '(none)'));
+        var res = performance.getEntriesByType('resource').map(function(r){return r.name;}).filter(function(n){return n.indexOf('cloudflare')>=0 || n.indexOf('turnstile')>=0;});
+        out.push('cloudflare resources: ' + (res.length ? res.slice(0,6).join(' | ') : '(none)'));
+        var sc = Array.prototype.map.call(document.scripts, function(x){return x.src;}).filter(function(n){return n.indexOf('cloudflare')>=0;});
+        out.push('cloudflare scripts: ' + (sc.length ? sc.join(' | ') : '(none)'));
         return out.join('\\n');
     """, "")
     for line in str(snap).splitlines():
@@ -275,7 +280,7 @@ def ensure_turnstile_widget(sb):
     div.id = 'manual-turnstile';
     host.appendChild(div);
     try {
-      turnstile.render(div, {sitekey: key, callback: function(t){
+      turnstile.render(div, {sitekey: key, 'error-callback': function(c){ window.__ts_error = '' + c; }, 'timeout-callback': function(){ window.__ts_error = 'timeout'; }, callback: function(t){
         var i = document.querySelector('input[name="cf-turnstile-response"]');
         if (i) { i.value = t; i.dispatchEvent(new Event('input', {bubbles:true})); i.dispatchEvent(new Event('change', {bubbles:true})); }
       }});
