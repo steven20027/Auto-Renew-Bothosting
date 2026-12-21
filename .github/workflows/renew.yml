@@ -24,7 +24,7 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y xvfb x11-utils xdotool scrot fonts-noto-cjk jq wget
-          pip install seleniumbase requests
+          pip install seleniumbase==4.59.2 requests
           seleniumbase install chromedriver
 
       - name: ⚙ 设置代理 (sing-box)
