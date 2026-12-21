@@ -373,6 +373,9 @@ def get_ip_info(proxy_server: str = "") -> str:
 
 def warn_if_datacenter(ipinfo: str):
     low = (ipinfo or "").lower()
+    if "cloudflare" in low:
+        print("ℹ️ 当前出口是 Cloudflare WARP（AS13335），已实测可正常通过 Turnstile")
+        return
     dc_kw = ["cloud", "hosting", "server", "vps", "data", "oracle", "amazon", "aws", "azure",
              "google", "microsoft", "digitalocean", "hetzner", "ovh", "alibaba", "tencent",
              "vultr", "linode", "contabo", "leaseweb"]
