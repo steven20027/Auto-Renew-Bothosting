@@ -298,6 +298,13 @@ def solve_turnstile(sb, timeout=90, tag="Turnstile", first_wait=8) -> bool:
         return True
 
     ensure_turnstile_widget(sb)
+    try:
+        sb.disconnect()
+        print("🔌 已断开 driver，等待 Turnstile 自行完成...")
+        time.sleep(12)
+        sb.reconnect(20)
+    except Exception as e:
+        print(f"⚠️ disconnect/reconnect 不可用: {type(e).__name__}: {str(e)[:100]}")
     deadline = time.time() + timeout
     next_click = time.time() + first_wait
     clicks = 0
@@ -439,7 +446,10 @@ def main():
             print("🚀 启动浏览器...")
             try:
                 print(f"🌐 访问 {BASE_URL}/login")
-                sb.open(f"{BASE_URL}/login")
+                try:
+                    sb.uc_open_with_reconnect(f"{BASE_URL}/login", reconnect_time=6)
+                except Exception:
+                    sb.open(f"{BASE_URL}/login")
                 sb.wait_for_ready_state_complete()
                 sb.sleep(3)
                 sb.click('button[type="submit"]') # 点击 Continue with email 按钮
