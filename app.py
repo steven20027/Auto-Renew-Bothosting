@@ -266,8 +266,16 @@ def solve_turnstile(sb, timeout=90, tag="Turnstile", first_wait=8) -> bool:
             return True
         if time.time() >= next_click:
             clicks += 1
-            print(f"🖱️ 第 {clicks} 次点击 Turnstile 验证框...")
-            click_turnstile(sb)
+            print(f"🖱️ 第 {clicks} 次处理 Turnstile 验证框...")
+            # 优先用 SeleniumBase 官方 solve_captcha（UC 模式），失败再走自研坐标点击兜底
+            try:
+                sb.solve_captcha()
+                print("   官方 solve_captcha 已执行")
+            except Exception as e:
+                print(f"   官方 solve_captcha 异常: {type(e).__name__}: {str(e)[:120]}")
+            if not turnstile_token(sb):
+                print("   官方方式未拿到 token，走坐标点击兜底...")
+                click_turnstile(sb)
             next_click = time.time() + 10 + random.uniform(0, 3)
         time.sleep(2)
     ok = bool(turnstile_token(sb))
@@ -340,6 +348,23 @@ def get_expiry_from_dom(sb) -> str:
             pass
     return None
 
+# 失败现场诊断：截图 + 页面文本摘要（供 Actions artifact 和日志排查）
+def save_diag(sb, tag):
+    try:
+        sb.save_screenshot(f"diag_{tag}.png")
+        print(f"📸 已保存诊断截图 diag_{tag}.png")
+    except Exception as e:
+        print(f"⚠️ 诊断截图失败: {e}")
+    try:
+        text = sb.get_page_text() or ""
+        lines = [ln.strip() for ln in text.splitlines() if ln.strip()]
+        print(f"📄 [{tag}] 页面文本摘要:")
+        for ln in lines[:25]:
+            print(f"   | {ln[:160]}")
+    except Exception as e:
+        print(f"⚠️ 读取页面文本失败: {e}")
+    diag_turnstile_dom(sb)
+
 # 主流程
 def main():
     print("#" * 25)
@@ -366,6 +391,7 @@ def main():
             print(f"⚠️ 获取出口 IP 失败: {e}")
 
         login_ok = False
+        login_error = ""
 
         # 账号密码登录（密码不过期，唯一登录方式；整段兜异常，失败只标记 login_ok=False 走统一失败通知）
         if EMAIL and PASSWORD:
@@ -384,17 +410,16 @@ def main():
                 sb.input('input[type="password"]', PASSWORD)
                 sb.sleep(3)
 
+                turnstile_ok = True
                 if wait_turnstile_present(sb):
-                    if not handle_turnstile(sb):
-                        print("❌ 登录界面的 Turnstile 验证失败，尝试兜底点击...")
-                        try:
-                            sb.cdp.click_captcha()  # 再次尝试点击 Turnstile 验证
-                            sb.sleep(4)
-                        except Exception as e:
-                            print(f"⚠️ 兜底点击失败: {e}")
-                        # sb.save_screenshot("turnstile_failed.png")
+                    turnstile_ok = handle_turnstile(sb)
+                    if not turnstile_ok:
+                        print("❌ 登录界面的 Turnstile 未通过，不提交登录（无 token 提交只会被打回）")
+                        save_diag(sb, "login_turnstile_fail")
                 else:
                     print("ℹ️ 未检测到 Turnstile")
+                if not turnstile_ok:
+                    raise RuntimeError("Turnstile 未通过，登录中止（非密码问题，优先换出口 IP 或查验证码）")
                 sb.sleep(1)
                 sb.click('button[type="submit"]') # 点击登录按钮
                 print("🖱️ 提交登录按钮")
@@ -412,11 +437,13 @@ def main():
                     print("✅ Password 登录成功,当前已到达账单页")
                 else:
                     print(f"❌ Password 登录后仍未到达账单页，当前URL: {current_url}")
+                    save_diag(sb, "login_fail")
             except Exception as e:
-                    print(f"❌ Password 登录过程异常: {type(e).__name__}: {str(e)[:150]}")
+                    login_error = f"{type(e).__name__}: {str(e)[:200]}"
+                    print(f"❌ Password 登录过程异常: {login_error}")
 
         if not login_ok:
-            send_telegram_message(format_notification("❌ 登录失败", error="Password 登录失败"))
+            send_telegram_message(format_notification("❌ 登录失败", error=login_error or "未到达账单页，见 Actions 日志诊断"))
             return
 
         # 提取当前到期日期
