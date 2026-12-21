@@ -356,7 +356,7 @@ def save_diag(sb, tag):
     except Exception as e:
         print(f"⚠️ 诊断截图失败: {e}")
     try:
-        text = sb.get_page_text() or ""
+        text = sb.get_text("body") or ""
         lines = [ln.strip() for ln in text.splitlines() if ln.strip()]
         print(f"📄 [{tag}] 页面文本摘要:")
         for ln in lines[:25]:
@@ -449,7 +449,7 @@ def main():
         # 提取当前到期日期
         sb.sleep(3)
         try:
-            page_source = sb.get_page_text() + "\n" + sb.get_page_source()
+            page_source = sb.get_text("body") + "\n" + sb.get_page_source()
         except Exception:
             page_source = sb.get_page_source()
         current_expiry = get_expiry_from_dom(sb) or extract_expiry_date(page_source)
@@ -538,7 +538,7 @@ def main():
 
             # 提取新的到期日期和倒计时
             try:
-                new_page_text = sb.get_page_text() + "\n" + sb.get_page_source()
+                new_page_text = sb.get_text("body") + "\n" + sb.get_page_source()
             except Exception:
                 new_page_text = sb.get_page_source()
             new_expiry = get_expiry_from_dom(sb) or extract_expiry_date(new_page_text)
